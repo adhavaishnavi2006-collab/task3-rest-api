@@ -3,7 +3,7 @@ const Database = require("better-sqlite3");
 
 const app = express();
 const db = new Database("tasks.db");
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
