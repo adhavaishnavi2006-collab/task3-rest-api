@@ -55,6 +55,18 @@ function validateTask(body) {
   return null;
 }
 
+// API home route
+app.get("/", (req, res) => {
+  res.json({
+    name: "Task Manager REST API",
+    message: "API is running.",
+    endpoints: {
+      tasks: "/api/tasks",
+      taskById: "/api/tasks/:id"
+    }
+  });
+});
+
 // Read all tasks
 app.get("/api/tasks", (req, res) => {
   const tasks = db.prepare("SELECT * FROM tasks ORDER BY id").all();
