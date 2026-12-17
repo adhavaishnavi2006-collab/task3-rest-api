@@ -1,21 +1,35 @@
 const express = require("express");
-const Database = require("better-sqlite3");
+const { Pool } = require("pg");
 
 const app = express();
-const db = new Database("tasks.db");
 const PORT = process.env.PORT || 3000;
+
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 5,
+});
 
 app.use(express.json());
 
-db.exec(`
+// Neon mein tasks table na ho to bana dega.
+const dbReady = pool.query(`
   CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
+    id BIGSERIAL PRIMARY KEY,
+    title VARCHAR(120) NOT NULL,
     description TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'pending',
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
   )
 `);
+
+app.use(async (req, res, next) => {
+  try {
+    await dbReady;
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 function validId(value) {
   const id = Number(value);
@@ -23,7 +37,13 @@ function validId(value) {
 }
 
 function validateTask(body) {
-  if (!body || typeof body.title !== "string" || !body.title.trim()) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    typeof body.title !== "string" ||
+    !body.title.trim()
+  ) {
     return "Title is required and must be text.";
   }
 
@@ -31,17 +51,11 @@ function validateTask(body) {
     return "Title must be 120 characters or fewer.";
   }
 
-  if (
-    body.description !== undefined &&
-    typeof body.description !== "string"
-  ) {
+  if (body.description !== undefined && typeof body.description !== "string") {
     return "Description must be text.";
   }
 
-  if (
-    body.description !== undefined &&
-    body.description.length > 500
-  ) {
+  if (body.description !== undefined && body.description.length > 500) {
     return "Description must be 500 characters or fewer.";
   }
 
@@ -55,68 +69,76 @@ function validateTask(body) {
   return null;
 }
 
-// API home route
 app.get("/", (req, res) => {
   res.json({
     name: "Task Manager REST API",
     message: "API is running.",
     endpoints: {
       tasks: "/api/tasks",
-      taskById: "/api/tasks/:id"
-    }
+      taskById: "/api/tasks/:id",
+    },
   });
 });
 
 // Read all tasks
-app.get("/api/tasks", (req, res) => {
-  const tasks = db.prepare("SELECT * FROM tasks ORDER BY id").all();
-  res.json({ data: tasks });
+app.get("/api/tasks", async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT * FROM tasks ORDER BY id");
+    res.json({ data: result.rows });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Read one task
-app.get("/api/tasks/:id", (req, res) => {
+app.get("/api/tasks/:id", async (req, res, next) => {
   const id = validId(req.params.id);
 
   if (!id) {
     return res.status(400).json({ error: "Task ID must be a positive number." });
   }
 
-  const task = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+  try {
+    const result = await pool.query("SELECT * FROM tasks WHERE id = $1", [id]);
 
-  if (!task) {
-    return res.status(404).json({ error: "Task not found." });
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Task not found." });
+    }
+
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    next(error);
   }
-
-  res.json({ data: task });
 });
 
 // Create a task
-app.post("/api/tasks", (req, res) => {
+app.post("/api/tasks", async (req, res, next) => {
   const error = validateTask(req.body);
 
   if (error) {
     return res.status(400).json({ error });
   }
 
-  const result = db
-    .prepare(
-      "INSERT INTO tasks (title, description, status) VALUES (?, ?, ?)"
-    )
-    .run(
-      req.body.title.trim(),
-      (req.body.description || "").trim(),
-      req.body.status || "pending"
+  try {
+    const result = await pool.query(
+      `INSERT INTO tasks (title, description, status)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [
+        req.body.title.trim(),
+        (req.body.description || "").trim(),
+        req.body.status || "pending",
+      ]
     );
 
-  const task = db
-    .prepare("SELECT * FROM tasks WHERE id = ?")
-    .get(result.lastInsertRowid);
-
-  res.status(201).json({ data: task });
+    res.status(201).json({ data: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Update a task
-app.put("/api/tasks/:id", (req, res) => {
+app.put("/api/tasks/:id", async (req, res, next) => {
   const id = validId(req.params.id);
 
   if (!id) {
@@ -129,48 +151,57 @@ app.put("/api/tasks/:id", (req, res) => {
     return res.status(400).json({ error });
   }
 
-  const existing = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+  try {
+    const result = await pool.query(
+      `UPDATE tasks
+       SET title = $1, description = $2, status = $3
+       WHERE id = $4
+       RETURNING *`,
+      [
+        req.body.title.trim(),
+        (req.body.description || "").trim(),
+        req.body.status || "pending",
+        id,
+      ]
+    );
 
-  if (!existing) {
-    return res.status(404).json({ error: "Task not found." });
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Task not found." });
+    }
+
+    res.json({ data: result.rows[0] });
+  } catch (error) {
+    next(error);
   }
-
-  db.prepare(
-    "UPDATE tasks SET title = ?, description = ?, status = ? WHERE id = ?"
-  ).run(
-    req.body.title.trim(),
-    (req.body.description || "").trim(),
-    req.body.status || "pending",
-    id
-  );
-
-  const task = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-  res.json({ data: task });
 });
 
 // Delete a task
-app.delete("/api/tasks/:id", (req, res) => {
+app.delete("/api/tasks/:id", async (req, res, next) => {
   const id = validId(req.params.id);
 
   if (!id) {
     return res.status(400).json({ error: "Task ID must be a positive number." });
   }
 
-  const result = db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
+  try {
+    const result = await pool.query("DELETE FROM tasks WHERE id = $1", [id]);
 
-  if (result.changes === 0) {
-    return res.status(404).json({ error: "Task not found." });
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: "Task not found." });
+    }
+
+    res.json({ message: "Task deleted successfully." });
+  } catch (error) {
+    next(error);
   }
-
-  res.json({ message: "Task deleted successfully." });
 });
 
-// Unknown route response
+// Unknown route
 app.use((req, res) => {
   res.status(404).json({ error: "Route not found." });
 });
 
-// JSON and unexpected error responses
+// Error responses
 app.use((err, req, res, next) => {
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ error: "Request body contains invalid JSON." });
@@ -181,5 +212,5 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Task API is running at http://localhost:${PORT}`);
+  console.log(`Task API is running on port ${PORT}`);
 });
