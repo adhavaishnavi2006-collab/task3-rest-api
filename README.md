@@ -1,92 +1,55 @@
-\# Task Manager REST API
+# Task Manager REST API
 
+A REST API for creating, viewing, updating, and deleting tasks. Built with Node.js, Express, and PostgreSQL. The database is hosted on Neon, and the API is deployed on Vercel.
 
+## Features
 
-A REST API for creating, viewing, updating, and deleting tasks. Built with Node.js, Express, and SQLite.
+- Create, read, update, and delete tasks
+- Store tasks in a PostgreSQL database
+- Validate task input
+- Return JSON responses and errors
 
-
-
-\## Features
-
-
-
-\- Create, read, update, and delete tasks
-
-\- Store tasks in a SQLite database
-
-\- Validate task input
-
-\- Return JSON responses and errors
-
-
-
-\## Setup
-
-
+## Setup
 
 Install dependencies:
 
+    npm install
 
-
-&#x20;   npm install
-
-
+Set the `DATABASE_URL` environment variable to your Neon PostgreSQL connection string. Keep this value private and do not add it to GitHub.
 
 Start the API:
 
+    npm start
 
+The API uses port 3000 locally by default. On Vercel, it uses the port provided by the platform.
 
-&#x20;   node server.js
+## Task fields
 
+- `id` — automatically created unique number
+- `title` — required, up to 120 characters
+- `description` — optional, up to 500 characters
+- `status` — `pending`, `in-progress`, or `completed`
+- `created_at` — automatically set creation time
 
+## API endpoints
 
-The API runs at http://localhost:3000. The `tasks.db` database file is created automatically.
+- `GET /api/tasks` — get all tasks
+- `GET /api/tasks/:id` — get one task
+- `POST /api/tasks` — create a task
+- `PUT /api/tasks/:id` — update a task
+- `DELETE /api/tasks/:id` — delete a task
 
+See [API.md](API.md) for request examples and response details.
 
+## Deployment
 
-\## Task fields
+The API is deployed on Vercel and connected to a Neon PostgreSQL database.
 
+- API URL: https://task3-rest-api.vercel.app
+- Tasks endpoint: https://task3-rest-api.vercel.app/api/tasks
 
+## Project files
 
-\- `id` — automatically created unique number
-
-\- `title` — required, up to 120 characters
-
-\- `description` — optional, up to 500 characters
-
-\- `status` — `pending`, `in-progress`, or `completed`
-
-\- `created\_at` — automatically set creation time
-
-
-
-\## API endpoints
-
-
-
-\- `GET /api/tasks` — get all tasks
-
-\- `GET /api/tasks/:id` — get one task
-
-\- `POST /api/tasks` — create a task
-
-\- `PUT /api/tasks/:id` — update a task
-
-\- `DELETE /api/tasks/:id` — delete a task
-
-
-
-See \[API.md](API.md) for request examples and response details.
-
-
-
-\## Project files
-
-
-
-\- `server.js` — API code
-
-\- `tasks.db` — SQLite database, created automatically
-
-\- `API.md` — endpoint documentation
-
+- `server.js` — API code
+- `package.json` — project dependencies and start command
+- `API.md` — endpoint documentation
